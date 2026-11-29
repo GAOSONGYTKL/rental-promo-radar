@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Offline Car Rental Quote Audit</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #17212b; background: #f4f7f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(100% - 2rem, 64rem); margin: 2rem auto; }
+    h1, h2 { line-height: 1.2; }
+    .intro, .quote, .result { background: #fff; border: 1px solid #d4dde1; border-radius: .8rem; padding: 1rem 1.2rem; }
+    .quotes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+    label { display: block; margin: .8rem 0 .2rem; font-weight: 650; }
+    input { width: 100%; min-height: 2.7rem; border: 1px solid #75838a; border-radius: .35rem; padding: .45rem .6rem; font: inherit; }
+    button { margin: 1rem 0; padding: .7rem 1rem; border: 0; border-radius: .4rem; background: #145b50; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    button:focus-visible, input:focus-visible { outline: 3px solid #e0a529; outline-offset: 2px; }
+    .result { margin-top: 1rem; }
+    .muted { color: #4c5961; }
+    .notice { border-left: .3rem solid #b57a00; padding-left: .8rem; }
+    a { color: #075b99; }
+    @media (max-width: 42rem) { .quotes { grid-template-columns: 1fr; } main { margin: 1rem auto; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Car Rental Quote Audit</h1>
+  <section class="intro" aria-labelledby="intro-title">
+    <h2 id="intro-title">Check the arithmetic shown in two quotes</h2>
+    <p>Enter the line items from the same step in each booking flow. This tool adds the figures you enter and compares that sum with each displayed total.</p>
+    <p class="notice"><strong>It does not verify a coupon, explain a provider's rules, or guarantee a final price.</strong> A difference is a reason to re-check the quote and its terms. Do not compare different currencies or different payment stages.</p>
+    <p class="muted">Runs in this browser tab. It sends no network requests and does not save your entries.</p>
+  </section>
+
+  <form id="audit-form">
+    <div class="quotes">
+      <fieldset class="quote" data-quote="a">
+        <legend><h2>Quote A</h2></legend>
+        <label for="a-currency">Currency code</label>
+        <input id="a-currency" name="a-currency" value="USD" maxlength="3" pattern="[A-Za-z]{3}" autocomplete="off" required>
+        <label for="a-base">Base rental amount</label>
+        <input id="a-base" name="a-base" type="number" min="0" step="0.01" inputmode="decimal" required>
+        <label for="a-discount">Discount shown</label>
+        <input id="a-discount" name="a-discount" type="number" min="0" step="0.01" inputmode="decimal" required>
+        <label for="a-fees">Taxes and mandatory fees</label>
+        <input id="a-fees" name="a-fees" type="number" min="0" step="0.01" inputmode="decimal" required>
+        <label for="a-extras">Selected extras</label>
+        <input id="a-extras" name="a-extras" type="number" min="0" step="0.01" inputmode="decimal" required>
+        <label for="a-total">Displayed total at this booking step</label>
+        <input id="a-total" name="a-total" type="number" min="0" step="0.01" inputmode="decimal" required>
+      </fieldset>
+
+      <fieldset class="quote" data-quote="b">
+        <legend><h2>Quote B</h2></legend>
+        <label for="b-currency">Currency code</label>
+        <input id="b-currency" name="b-currency" value="USD" maxlength="3" pattern="[A-Za-z]{3}" autocomplete="off" required>
+        <label for="b-base">Base rental amount</label>
+        <input id="b-base" name="b-base" type="number" min="0" step="0.01" inputmode="decimal" required>
+        <label for="b-discount">Discount shown</label>
+        <input id="b-discount" name="b-discount" type="number" min="0" step="0.01" inputmode="decimal" required>
+        <label for="b-fees">Taxes and mandatory fees</label>
+        <input id="b-fees" name="b-fees" type="number" min="0" step="0.01" inputmode="decimal" required>
+        <label for="b-extras">Selected extras</label>
+        <input id="b-extras" name="b-extras" type="number" min="0" step="0.01" inputmode="decimal" required>
+        <label for="b-total">Displayed total at this booking step</label>
+        <input id="b-total" name="b-total" type="number" min="0" step="0.01" inputmode="decimal" required>
+      </fieldset>
+    </div>
+    <button type="submit">Compare quote totals</button>
+  </form>
+
+  <section id="results" class="result" aria-live="polite" hidden></section>
+  <p class="muted">Formula: base rental amount − discount shown + taxes and mandatory fees + selected extras. Enter zero for a line item that is absent from the quote. The comparison is arithmetic only; it does not determine which quote is eligible or available.</p>
+  <p><a href="https://rentaldealradar.com/">Rental Promo Radar</a> publishes source-linked rental offer and booking-check pages.</p>
+</main>
+<script>
+(function () {
+  const form = document.getElementById("audit-form");
+  const results = document.getElementById("results");
+  const number = (name) => Number(new FormData(form).get(name));
+  const currency = (name) => String(new FormData(form).get(name) || "").trim().toUpperCase();
+  const fmt = (value, code) => {
+    try {
+      return new Intl.NumberFormat(undefined, { style: "currency", currency: code }).format(value);
+    } catch (_) {
+      return value.toFixed(2) + " " + code;
+    }
+  };
+  const quote = (prefix) => {
+    const code = currency(prefix + "-currency");
+    const base = number(prefix + "-base");
+    const discount = number(prefix + "-discount");
+    const fees = number(prefix + "-fees");
+    const extras = number(prefix + "-extras");
+    const displayed = number(prefix + "-total");
+    return { code, base, discount, fees, extras, displayed, calculated: base - discount + fees + extras };
+  };
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    const a = quote("a");
+    const b = quote("b");
+    const deltaA = a.calculated - a.displayed;
+    const deltaB = b.calculated - b.displayed;
+    const differenceLine = a.code === b.code
+      ? "<p><strong>Difference between entered line-item totals:</strong> " + fmt(Math.abs(a.calculated - b.calculated), a.code) + (a.calculated < b.calculated ? " (Quote A is lower)" : a.calculated > b.calculated ? " (Quote B is lower)" : " (same amount)") + ".</p>"
+      : "<p><strong>Quote comparison:</strong> currencies differ (" + a.code + " and " + b.code + "), so no cross-currency comparison was made.</p>";
+    results.innerHTML =
+      "<h2>Arithmetic check</h2>" +
+      "<p><strong>Quote A calculated:</strong> " + fmt(a.calculated, a.code) + " · <strong>displayed:</strong> " + fmt(a.displayed, a.code) + " · <strong>difference:</strong> " + fmt(deltaA, a.code) + "</p>" +
+      "<p><strong>Quote B calculated:</strong> " + fmt(b.calculated, b.code) + " · <strong>displayed:</strong> " + fmt(b.displayed, b.code) + " · <strong>difference:</strong> " + fmt(deltaB, b.code) + "</p>" +
+      differenceLine +
+      "<p class=\"muted\">A non-zero difference does not establish an error. Check that each field and booking stage match the provider's quote.</p>";
+    results.hidden = false;
+  });
+})();
+</script>
+</body>
+</html>
